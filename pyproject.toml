@@ -48,6 +48,9 @@ train = [
 [tool.setuptools.packages.find]
 include = ["bodyup_cloud*", "bodyup_edge_sdk*"]
 
+[tool.setuptools.package-data]
+"bodyup_cloud.config" = ["cvd_features.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

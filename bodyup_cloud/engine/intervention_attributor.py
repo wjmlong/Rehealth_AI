@@ -20,8 +20,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-import numpy as np
 import pandas as pd
+
+from bodyup_cloud import cvd
 
 MODIFIABLE_FEATURES = [
     "bmi", "sbp", "dbp", "fasting_glucose",
@@ -103,40 +104,20 @@ class InterventionReport:
 class InterventionAttributor:
     """Compute intervention effect attribution between two time points."""
 
-    FEATURE_COLS = [
-        "age", "gender", "bmi", "sbp", "dbp",
-        "fasting_glucose", "total_cholesterol", "ldl", "hdl", "triglycerides",
-        "exercise_days", "smoking", "drinking",
-        "diabetes_history", "hypertension_history", "family_history",
-    ]
-    CAT_FEATURES = [
-        "gender", "smoking", "drinking",
-        "diabetes_history", "hypertension_history", "family_history",
-    ]
+    FEATURE_COLS = list(cvd.FEATURES)
+    CAT_FEATURES = list(cvd.CATEGORICAL)
 
     def __init__(self, model):
         self.model = model
 
     def _prepare_row(self, features: dict) -> pd.DataFrame:
-        row = {col: features[col] for col in self.FEATURE_COLS}
-        df = pd.DataFrame([row], columns=self.FEATURE_COLS)
-        for col in self.CAT_FEATURES:
-            df[col] = df[col].astype(int)
-        return df
+        return cvd.model_row(features, self.FEATURE_COLS, self.CAT_FEATURES)
 
     def _score(self, features: dict) -> float:
         df = self._prepare_row(features)
         return float(self.model.predict_proba(df)[0, 1])
 
-    @staticmethod
-    def _grade(score: float) -> str:
-        if score < 0.3:
-            return "low"
-        if score < 0.5:
-            return "moderate"
-        if score < 0.7:
-            return "high"
-        return "very_high"
+    _grade = staticmethod(cvd.risk_level)
 
     def attribute(self, t0_features: dict, t1_features: dict) -> InterventionReport:
         """Compare T0 and T1 patient snapshots and attribute risk change.

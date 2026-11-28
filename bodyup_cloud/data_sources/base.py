@@ -20,41 +20,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-# ═══════════════════════════════════════════════════════════════
-# Standard feature definitions
-# ═══════════════════════════════════════════════════════════════
+from bodyup_cloud import cvd
 
-STANDARD_FEATURES = [
-    "age", "gender", "bmi", "sbp", "dbp",
-    "fasting_glucose", "total_cholesterol", "ldl", "hdl", "triglycerides",
-    "exercise_days", "smoking", "drinking",
-    "diabetes_history", "hypertension_history", "family_history",
-]
-
-CONTINUOUS_FEATURES = [
-    "age", "bmi", "sbp", "dbp",
-    "fasting_glucose", "total_cholesterol", "ldl", "hdl", "triglycerides",
-    "exercise_days",
-]
-
-CATEGORICAL_FEATURES = [
-    "gender", "smoking", "drinking",
-    "diabetes_history", "hypertension_history", "family_history",
-]
-
-# Valid physiological ranges — values outside are treated as missing
-VALID_RANGES = {
-    "age": (18, 100),
-    "bmi": (15, 60),
-    "sbp": (60, 250),
-    "dbp": (40, 150),
-    "fasting_glucose": (2.0, 35.0),
-    "total_cholesterol": (2.0, 20.0),
-    "ldl": (0.5, 10.0),
-    "hdl": (0.3, 5.0),
-    "triglycerides": (0.2, 20.0),
-    "exercise_days": (0, 7),
-}
+STANDARD_FEATURES = list(cvd.FEATURES)
+CONTINUOUS_FEATURES = list(cvd.CONTINUOUS)
+CATEGORICAL_FEATURES = list(cvd.CATEGORICAL)
+VALID_RANGES = cvd.VALID_RANGES.copy()
 
 
 # ═══════════════════════════════════════════════════════════════
