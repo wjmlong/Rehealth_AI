@@ -98,3 +98,27 @@ async def test_unresolvable_credentials_follow_transport_contract(client, token)
     client.cookies.set(COOKIE_NAME, token)
     redirect = await client.get("/admin/api/users")
     assert (redirect.status_code, redirect.headers["location"]) == (303, "/admin/login")
+
+
+async def test_admin_pages_and_login_errors_render(client, sessions):
+    from bodyup_cloud.app.auth import hash_password
+
+    login_page = await client.get("/admin/login")
+    assert login_page.status_code == 200
+    assert "text/html" in login_page.headers["content-type"]
+    denied = await client.post("/admin/login", data={"email": "missing@example.org", "password": "sample"})
+    assert denied.status_code == 401
+    async with sessions.begin() as session:
+        for role in ("admin", "patient"):
+            session.add(User(email=f"{role}@example.org", full_name=role, role=role,
+                             hashed_password=hash_password("sample")))
+    denied = await client.post("/admin/login", data={"email": "patient@example.org", "password": "sample"})
+    assert denied.status_code == 403
+    accepted = await client.post("/admin/login", data={"email": "admin@example.org", "password": "sample"})
+    assert accepted.status_code == 303
+    assert COOKIE_NAME in accepted.cookies
+    for path in ("/admin/", "/admin/users", "/admin/llm", "/admin/models"):
+        page = await client.get(path)
+        assert page.status_code == 200
+        assert "text/html" in page.headers["content-type"]
+    assert (await client.get("/static/style.css")).status_code == 200

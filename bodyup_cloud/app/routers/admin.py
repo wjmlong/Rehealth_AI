@@ -27,7 +27,7 @@ templates = Jinja2Templates(directory=str(_templates_dir))
 
 @router.get("/login", response_class=HTMLResponse)
 async def admin_login_page(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request, "error": None})
+    return templates.TemplateResponse(request, "login.html", {"error": None})
 
 
 @router.post("/login")
@@ -41,11 +41,11 @@ async def admin_login_submit(request: Request, db: AsyncSession = Depends(get_db
 
     if not user or not verify_password(str(password), user.hashed_password):
         return templates.TemplateResponse(
-            "login.html", {"request": request, "error": "邮箱或密码错误"}, status_code=401,
+            request, "login.html", {"error": "邮箱或密码错误"}, status_code=401,
         )
     if user.role != "admin":
         return templates.TemplateResponse(
-            "login.html", {"request": request, "error": "需要管理员权限"}, status_code=403,
+            request, "login.html", {"error": "需要管理员权限"}, status_code=403,
         )
 
     token = create_access_token(data={"sub": str(user.id)})
@@ -181,7 +181,7 @@ async def admin_dashboard(
         "doctors": await user_repo.count_by_role("doctor"),
         "scores_today": await health_repo.count_scores_today(),
     }
-    return templates.TemplateResponse("dashboard.html", {"request": request, "stats": stats})
+    return templates.TemplateResponse(request, "dashboard.html", {"stats": stats})
 
 
 @router.get("/users", response_class=HTMLResponse)
@@ -192,7 +192,7 @@ async def admin_users_page(
 ):
     repo = UserRepository(db)
     users = await repo.list_all()
-    return templates.TemplateResponse("users.html", {"request": request, "users": users})
+    return templates.TemplateResponse(request, "users.html", {"users": users})
 
 
 @router.get("/llm", response_class=HTMLResponse)
@@ -203,7 +203,7 @@ async def admin_llm_page(
 ):
     repo = ConfigRepository(db)
     config = await repo.get_active_llm_config()
-    return templates.TemplateResponse("llm_config.html", {"request": request, "config": config})
+    return templates.TemplateResponse(request, "llm_config.html", {"config": config})
 
 
 @router.get("/models", response_class=HTMLResponse)
@@ -214,4 +214,4 @@ async def admin_models_page(
 ):
     repo = ConfigRepository(db)
     models = await repo.get_model_configs()
-    return templates.TemplateResponse("models.html", {"request": request, "models": models})
+    return templates.TemplateResponse(request, "models.html", {"models": models})
