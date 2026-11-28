@@ -33,11 +33,12 @@ class Base(DeclarativeBase):
 
 async def init_db() -> None:
     """Create all tables that don't yet exist."""
-    db_url = str(engine.url)
-    if db_url.startswith("sqlite"):
-        db_path = db_url.split("///")[-1]
-        if db_path:
-            Path(settings.project_root / db_path).parent.mkdir(parents=True, exist_ok=True)
+    filename = engine.url.database
+    if engine.url.get_backend_name() == "sqlite" and filename:
+        # Plain relative SQLite filenames resolve against the process directory.
+        # SQLite handles its own file: URI modes, including shared in-memory DBs.
+        if filename != ":memory:" and not filename.startswith("file:"):
+            Path(filename).parent.mkdir(parents=True, exist_ok=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
