@@ -90,12 +90,11 @@ async def check_readiness(
     _user: User = Depends(require_role("admin", "doctor")),
 ):
     repo = HealthRepository(db)
-    uploads = await repo.get_all_desensitized()
-    n_total = len(uploads)
+    n_total = await repo.count_attribution_uploads()
     return {
         "total_uploads": n_total,
-        "min_required": 30,
+        "min_required": _group_engine.min_group_size,
         "ideal": 100,
-        "ready": n_total >= 30,
+        "ready": n_total >= _group_engine.min_group_size,
         "disease_type": disease_type,
     }

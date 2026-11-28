@@ -152,3 +152,29 @@ async def test_patient_history_filters_order_limits_and_response_shape(client, s
     assert set(prescriptions[0]) == {"id", "title", "content", "created_at"}
     recent = (await client.get("/patient/me/notifications?limit=2", headers=bearer(1))).json()
     assert [row["type"] for row in recent] == ["alert", "push"]
+
+
+async def test_readiness_counts_the_bounded_cohort_without_loading_payloads(client, sessions):
+    from sqlalchemy import event, insert
+    from bodyup_cloud.db.models import DesensitizedUpload
+
+    async with sessions.begin() as session:
+        session.add(User(id=1, email="doctor@example.org", full_name="Doctor", role="doctor",
+                         hashed_password="unused"))
+        await session.execute(insert(DesensitizedUpload), [{"device_id": "sample", "payload": "{}"}] * 10001)
+        engine = session.bind.sync_engine
+
+    statements = []
+    def record_statement(conn, cursor, statement, parameters, context, executemany):
+        if "desensitized_uploads" in statement:
+            statements.append(statement.lower())
+
+    event.listen(engine, "before_cursor_execute", record_statement)
+    try:
+        response = await client.get("/attribution/group/readiness", headers=bearer(1))
+    finally:
+        event.remove(engine, "before_cursor_execute", record_statement)
+    assert response.json() == {
+        "total_uploads": 10000, "min_required": 30, "ideal": 100, "ready": True, "disease_type": "CVD",
+    }
+    assert statements and all("payload" not in sql for sql in statements)

@@ -94,6 +94,8 @@ class UserRepository:
 # ---------------------------------------------------------------------------
 
 class HealthRepository:
+    ATTRIBUTION_UPLOAD_LIMIT = 10_000
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -191,7 +193,12 @@ class HealthRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one()
 
-    async def get_all_desensitized(self, limit: int = 10000) -> list[DesensitizedUpload]:
+    async def count_attribution_uploads(self) -> int:
+        eligible = select(DesensitizedUpload.id).limit(self.ATTRIBUTION_UPLOAD_LIMIT).subquery()
+        result = await self.session.execute(select(func.count()).select_from(eligible))
+        return result.scalar_one()
+
+    async def get_all_desensitized(self, limit: int = ATTRIBUTION_UPLOAD_LIMIT) -> list[DesensitizedUpload]:
         stmt = (
             select(DesensitizedUpload)
             .order_by(DesensitizedUpload.created_at.desc())
