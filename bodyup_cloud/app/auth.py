@@ -64,6 +64,9 @@ async def _active_token_user(token: str, db: AsyncSession) -> User | None:
         user_id = int(payload["sub"])
     except (JWTError, KeyError, TypeError, ValueError):
         return None
+    # A SQLite INTEGER primary key is a signed 64-bit value.
+    if not -(2**63) <= user_id < 2**63:
+        return None
     user = await UserRepository(db).get_by_id(user_id)
     return user if user is not None and user.is_active else None
 

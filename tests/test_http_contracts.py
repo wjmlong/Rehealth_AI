@@ -90,7 +90,10 @@ async def test_registration_and_transport_contracts(client, sessions):
     assert (await client.get("/admin/api/users")).status_code == 303
 
 
-@pytest.mark.parametrize("token", ["unusable", create_access_token({"sub": "unknown"}), create_access_token({})])
+@pytest.mark.parametrize("token", [
+    "unusable", create_access_token({"sub": "unknown"}), create_access_token({}),
+    create_access_token({"sub": str(2**63)}),
+])
 async def test_unresolvable_credentials_follow_transport_contract(client, token):
     response = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
