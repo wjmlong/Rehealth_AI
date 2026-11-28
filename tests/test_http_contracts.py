@@ -122,3 +122,30 @@ async def test_admin_pages_and_login_errors_render(client, sessions):
         assert page.status_code == 200
         assert "text/html" in page.headers["content-type"]
     assert (await client.get("/static/style.css")).status_code == 200
+
+
+async def test_patient_history_filters_order_limits_and_response_shape(client, sessions):
+    from datetime import datetime, timedelta
+    from bodyup_cloud.db.models import MedicalRecord, Notification
+
+    start = datetime(2025, 1, 1)
+    async with sessions.begin() as session:
+        for user_id in (1, 2):
+            session.add(User(id=user_id, email=f"p{user_id}@example.org", role="patient",
+                             full_name="Sample", hashed_password="unused"))
+        for day in range(52):
+            when = start + timedelta(days=day)
+            session.add(MedicalRecord(patient_id=1, record_type="checkup", content=str(day),
+                                      source="device", created_at=when))
+            session.add(Notification(to_user_id=1, type="push" if day % 2 == 0 else "alert",
+                                     title=str(day), content="sample", created_at=when))
+        session.add(MedicalRecord(patient_id=2, record_type="checkup", content="other", source="device"))
+        session.add(Notification(to_user_id=2, type="push", title="other", content="sample"))
+    records = (await client.get("/patient/me/records", headers=bearer(1))).json()
+    assert [row["content"] for row in records] == [str(day) for day in range(51, 1, -1)]
+    assert set(records[0]) == {"id", "record_type", "content", "source", "created_at"}
+    prescriptions = (await client.get("/patient/me/prescription", headers=bearer(1))).json()
+    assert [row["title"] for row in prescriptions] == ["50", "48", "46", "44", "42"]
+    assert set(prescriptions[0]) == {"id", "title", "content", "created_at"}
+    recent = (await client.get("/patient/me/notifications?limit=2", headers=bearer(1))).json()
+    assert [row["type"] for row in recent] == ["alert", "push"]
