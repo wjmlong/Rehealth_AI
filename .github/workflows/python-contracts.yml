@@ -1,0 +1,29 @@
+name: Python contracts
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/*.txt
+      - run: python -m pip install ".[dev]"
+      - run: python -m pytest -q
+      - name: Check installed package resources outside the checkout
+        working-directory: ${{ runner.temp }}
+        shell: python
+        run: |
+          from importlib.resources import files
+          from bodyup_cloud.app.main import app
+          from bodyup_cloud.app.routers.admin import templates
+          assert "/auth/register" in app.openapi()["paths"]
+          assert templates.get_template("login.html")
+          assert files("bodyup_cloud").joinpath("static/style.css").is_file()
+          assert files("bodyup_edge_sdk").joinpath("config/cvd_features.json").is_file()
