@@ -23,11 +23,11 @@ class HealthDesensitizer:
         ic = memory.get("intervention_compliance", {})
 
         age_bracket = self._bucket(sb.get("age"), self.AGE_BRACKETS, default=0)
-        bmi_level = self._bucket_label(sb.get("bmi"), self.BMI_LEVELS, default="unknown")
-        activity_level = self._bucket_label(
+        bmi_level = self._bucket(sb.get("bmi"), self.BMI_LEVELS, default="unknown")
+        activity_level = self._bucket(
             dv.get("active_calories_daily_mean"), self.ACTIVITY_LEVELS, default="unknown"
         )
-        bp_grade = self._bucket_label(
+        bp_grade = self._bucket(
             dv.get("sbp_mean"), self.BP_GRADES, default="unknown"
         )
 
@@ -51,15 +51,6 @@ class HealthDesensitizer:
 
     @staticmethod
     def _bucket(value, brackets, default=None):
-        if value is None:
-            return default
-        for lo, hi, label in brackets:
-            if lo <= value < hi:
-                return label
-        return default
-
-    @staticmethod
-    def _bucket_label(value, brackets, default="unknown"):
         if value is None:
             return default
         for lo, hi, label in brackets:
