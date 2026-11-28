@@ -231,7 +231,7 @@ class GroupAttributionEngine:
             mean_c = control_vals.mean()
             pooled_std = np.sqrt((treated_vals.var() + control_vals.var()) / 2)
             smd = abs(mean_t - mean_c) / pooled_std if pooled_std > 0 else 0.0
-            balance[feat] = {"smd": round(smd, 4), "balanced": smd < 0.1}
+            balance[feat] = {"smd": float(round(smd, 4)), "balanced": bool(smd < 0.1)}
         return balance
 
     @staticmethod

@@ -1,5 +1,7 @@
 """Tests for GroupAttributionEngine (Level 2 PSM + DRE + Bootstrap)."""
 
+import json
+
 import numpy as np
 from bodyup_cloud.engine.group_attribution import GroupAttributionEngine
 
@@ -54,6 +56,7 @@ class TestGroupAttributionEngine:
         assert "ci_upper" in result
         assert result["ci_lower"] <= result["att"] <= result["ci_upper"]
         assert result["n_total_users"] == 100
+        assert json.loads(json.dumps(result, allow_nan=False)) == result
         assert "matching_balance" in result
 
     def test_att_direction_with_strong_effect(self):
