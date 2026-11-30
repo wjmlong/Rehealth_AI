@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -21,7 +20,7 @@ from bodyup_cloud.db.database import get_db
 from bodyup_cloud.db.models import User
 from bodyup_cloud.db.repository import UserRepository
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -59,27 +58,44 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
 # Bearer token auth (API clients)
 # ---------------------------------------------------------------------------
 
-async def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> User:
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+async def _active_token_user(token: str, db: AsyncSession) -> User | None:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        user_id: int | None = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
+        user_id = int(payload["sub"])
+    except (JWTError, KeyError, TypeError, ValueError):
+        return None
+    # A SQLite INTEGER primary key is a signed 64-bit value.
+    if not -(2**63) <= user_id < 2**63:
+        return None
+    user = await UserRepository(db).get_by_id(user_id)
+    return user if user is not None and user.is_active else None
 
-    repo = UserRepository(db)
-    user = await repo.get_by_id(int(user_id))
-    if user is None or not user.is_active:
-        raise credentials_exception
+
+async def get_optional_user(
+    token: Annotated[str | None, Depends(oauth2_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User | None:
+    if token is None:
+        return None
+    user = await _active_token_user(token, db)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+async def get_current_user(
+    user: Annotated[User | None, Depends(get_optional_user)],
+) -> User:
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 
@@ -108,17 +124,8 @@ async def get_current_user_from_cookie(
     token = request.cookies.get(COOKIE_NAME)
     if not token:
         raise _redirect_to_login()
-    try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        user_id = payload.get("sub")
-        if user_id is None:
-            raise _redirect_to_login()
-    except JWTError:
-        raise _redirect_to_login()
-
-    repo = UserRepository(db)
-    user = await repo.get_by_id(int(user_id))
-    if user is None or not user.is_active:
+    user = await _active_token_user(token, db)
+    if user is None:
         raise _redirect_to_login()
     return user
 

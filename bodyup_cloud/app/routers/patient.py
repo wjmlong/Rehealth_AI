@@ -1,9 +1,7 @@
-import json
-from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bodyup_cloud.app.auth import get_current_user, require_role
+from bodyup_cloud.app.auth import require_role
 from bodyup_cloud.db.database import get_db
 from bodyup_cloud.db.models import User
 from bodyup_cloud.db.repository import (
@@ -19,13 +17,7 @@ async def my_records(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("patient")),
 ):
-    from bodyup_cloud.db.models import MedicalRecord
-    from sqlalchemy import select
-    stmt = select(MedicalRecord).where(
-        MedicalRecord.patient_id == current_user.id
-    ).order_by(MedicalRecord.created_at.desc()).limit(50)
-    result = await db.execute(stmt)
-    records = result.scalars().all()
+    records = await HealthRepository(db).get_medical_records(current_user.id)
     return [
         {"id": r.id, "record_type": r.record_type,
          "content": r.content, "source": r.source,
@@ -114,14 +106,9 @@ async def my_prescription(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("patient")),
 ):
-    from bodyup_cloud.db.models import Notification
-    from sqlalchemy import select
-    stmt = select(Notification).where(
-        Notification.to_user_id == current_user.id,
-        Notification.type == "push",
-    ).order_by(Notification.created_at.desc()).limit(5)
-    result = await db.execute(stmt)
-    notifs = result.scalars().all()
+    notifs = await NotificationRepository(db).get_for_user(
+        current_user.id, limit=5, notification_type="push",
+    )
     return [
         {"id": n.id, "title": n.title, "content": n.content, "created_at": str(n.created_at)}
         for n in notifs

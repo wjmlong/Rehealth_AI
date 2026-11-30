@@ -44,7 +44,7 @@ def _make_mock_explainer(n_features=16):
 
 
 class TestCVDRiskScorer:
-    @patch("bodyup_cloud.engine.risk_scorer.shap.TreeExplainer")
+    @patch("shap.TreeExplainer")
     @patch("bodyup_cloud.engine.risk_scorer.joblib.load")
     def test_predict_returns_expected_keys(self, mock_load, mock_tree_exp):
         mock_load.return_value = _make_mock_model()
@@ -61,7 +61,7 @@ class TestCVDRiskScorer:
         assert 0.0 <= result["risk_score"] <= 1.0
         assert len(result["feature_contributions"]) == 16
 
-    @patch("bodyup_cloud.engine.risk_scorer.shap.TreeExplainer")
+    @patch("shap.TreeExplainer")
     @patch("bodyup_cloud.engine.risk_scorer.joblib.load")
     def test_risk_level_grading(self, mock_load, mock_tree_exp):
         mock_model = _make_mock_model()
@@ -92,3 +92,14 @@ class TestModelRegistry:
         registry = ModelRegistry()
         with pytest.raises(KeyError, match="default"):
             registry.get("default")
+
+
+def test_cloud_requires_model_explanations():
+    with patch("bodyup_cloud.engine.risk_scorer.joblib.load", return_value=_make_mock_model()):
+        with patch("shap.TreeExplainer", side_effect=ImportError("missing backend")):
+            with pytest.raises(ImportError, match="missing backend"):
+                CVDRiskScorer("unused")
+        with patch("shap.TreeExplainer") as factory:
+            factory.return_value.shap_values.side_effect = ValueError("invalid explanation")
+            with pytest.raises(ValueError, match="invalid explanation"):
+                CVDRiskScorer("unused").predict(SAMPLE_FEATURES)

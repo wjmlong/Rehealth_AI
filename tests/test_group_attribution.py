@@ -1,7 +1,9 @@
 """Tests for GroupAttributionEngine (Level 2 PSM + DRE + Bootstrap)."""
 
+import json
+
 import numpy as np
-from bodyup_cloud.engine.group_attribution import GroupAttributionEngine
+from bodyup_cloud.engine.group_attribution import GroupAttributionEngine, match_propensity_scores
 
 
 def _make_cohort(n: int = 80, treatment_effect: float = -0.08):
@@ -54,6 +56,7 @@ class TestGroupAttributionEngine:
         assert "ci_upper" in result
         assert result["ci_lower"] <= result["att"] <= result["ci_upper"]
         assert result["n_total_users"] == 100
+        assert json.loads(json.dumps(result, allow_nan=False)) == result
         assert "matching_balance" in result
 
     def test_att_direction_with_strong_effect(self):
@@ -92,3 +95,12 @@ class TestGroupAttributionEngine:
         engine = GroupAttributionEngine({"caliper": "auto", "n_bootstrap": 50})
         result = engine.estimate(_make_cohort(100, treatment_effect=-0.10))
         assert result["status"] in ("success", "insufficient_matches")
+
+
+def test_nearest_matches_preserve_order_without_reusing_controls():
+    scores = np.array([0.2, 0.21, 0.24, 0.6, 0.7])
+    treatment = np.array([0, 1, 1, 0, 1])
+    assert match_propensity_scores(scores, treatment, 0.12) == [(1, 0), (4, 3)]
+    assert match_propensity_scores(scores, treatment, 0.02) == [(1, 0)]
+    assert match_propensity_scores(scores, treatment, "auto") == [(1, 0), (4, 3)]
+    assert match_propensity_scores(scores, np.ones(5), 1.0) == []

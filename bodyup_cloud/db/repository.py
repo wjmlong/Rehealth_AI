@@ -15,6 +15,7 @@ from bodyup_cloud.db.models import (
     DoctorPatient,
     HealthDataPoint,
     LLMConfig,
+    MedicalRecord,
     ModelConfig,
     Notification,
     RiskHistory,
@@ -93,8 +94,20 @@ class UserRepository:
 # ---------------------------------------------------------------------------
 
 class HealthRepository:
+    ATTRIBUTION_UPLOAD_LIMIT = 10_000
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def get_medical_records(self, patient_id: int, limit: int = 50) -> list[MedicalRecord]:
+        stmt = (
+            select(MedicalRecord)
+            .where(MedicalRecord.patient_id == patient_id)
+            .order_by(MedicalRecord.created_at.desc())
+            .limit(limit)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
 
     async def save_health_data(self, patient_id: int, data: HealthDataIn) -> HealthDataPoint:
         point = HealthDataPoint(
@@ -180,7 +193,12 @@ class HealthRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one()
 
-    async def get_all_desensitized(self, limit: int = 10000) -> list[DesensitizedUpload]:
+    async def count_attribution_uploads(self) -> int:
+        eligible = select(DesensitizedUpload.id).limit(self.ATTRIBUTION_UPLOAD_LIMIT).subquery()
+        result = await self.session.execute(select(func.count()).select_from(eligible))
+        return result.scalar_one()
+
+    async def get_all_desensitized(self, limit: int = ATTRIBUTION_UPLOAD_LIMIT) -> list[DesensitizedUpload]:
         stmt = (
             select(DesensitizedUpload)
             .order_by(DesensitizedUpload.created_at.desc())
@@ -227,13 +245,17 @@ class NotificationRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_for_user(self, user_id: int, limit: int = 50) -> list[Notification]:
+    async def get_for_user(
+        self, user_id: int, limit: int = 50, *, notification_type: str | None = None,
+    ) -> list[Notification]:
         stmt = (
             select(Notification)
             .where(Notification.to_user_id == user_id)
             .order_by(Notification.created_at.desc())
             .limit(limit)
         )
+        if notification_type is not None:
+            stmt = stmt.where(Notification.type == notification_type)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
@@ -275,7 +297,7 @@ class ConfigRepository:
 
     async def update_llm_config(self, update: LLMConfigUpdate) -> LLMConfig:
         """Deactivate all existing configs, then insert a new active one."""
-        from bodyup_cloud.app.crypto import encrypt_api_key
+        from bodyup_cloud.config.crypto import encrypt_api_key
         from bodyup_cloud.config.settings import settings
 
         all_stmt = select(LLMConfig).where(LLMConfig.is_active == True)  # noqa: E712

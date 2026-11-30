@@ -9,6 +9,18 @@ import numpy as np
 from typing import List, Dict
 
 
+def fit_weighted_trend(x: np.ndarray, y: np.ndarray, w: np.ndarray):
+    """Weighted least squares: beta = (X^T W X)^{-1} X^T W y.
+
+    Returns (slope, intercept).
+    """
+    X = np.column_stack([x, np.ones_like(x)])
+    W = np.diag(w)
+    XtW = X.T @ W
+    beta = np.linalg.solve(XtW @ X, XtW @ y)
+    return float(beta[0]), float(beta[1])
+
+
 class IndividualRiskPredictor:
     """Forecast an individual's CVD risk trajectory using time-series
     weighted regression on daily risk scores."""
@@ -49,7 +61,7 @@ class IndividualRiskPredictor:
         Y_safe = np.clip(Y, 0.01, 0.99)
         log_Y = np.log(Y_safe)
 
-        rate_all, log_intercept_all = self._weighted_fit(t, log_Y, weights)
+        rate_all, log_intercept_all = fit_weighted_trend(t, log_Y, weights)
 
         residuals = log_Y - (log_intercept_all + rate_all * t)
         w_sum = weights.sum()
@@ -63,7 +75,7 @@ class IndividualRiskPredictor:
             t_int = t[intervention_mask]
             log_Y_int = log_Y[intervention_mask]
             w_int = weights[intervention_mask]
-            rate_plan, log_intercept_plan = self._weighted_fit(t_int, log_Y_int, w_int)
+            rate_plan, log_intercept_plan = fit_weighted_trend(t_int, log_Y_int, w_int)
         else:
             rate_plan = rate_all
             log_intercept_plan = log_intercept_all
@@ -205,15 +217,3 @@ class IndividualRiskPredictor:
                 "confidence_band_width": f"{ci_width:.1%}",
             },
         }
-
-    @staticmethod
-    def _weighted_fit(x: np.ndarray, y: np.ndarray, w: np.ndarray):
-        """Weighted least squares: beta = (X^T W X)^{-1} X^T W y.
-
-        Returns (slope, intercept).
-        """
-        X = np.column_stack([x, np.ones_like(x)])
-        W = np.diag(w)
-        XtW = X.T @ W
-        beta = np.linalg.solve(XtW @ X, XtW @ y)
-        return float(beta[0]), float(beta[1])

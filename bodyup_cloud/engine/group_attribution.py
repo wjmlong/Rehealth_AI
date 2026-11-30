@@ -13,6 +13,45 @@ from sklearn.neighbors import NearestNeighbors
 from typing import List, Dict
 
 
+def match_propensity_scores(ps: np.ndarray, Z: np.ndarray, caliper: float | str) -> list[tuple[int, int]]:
+    """Match each treated record to its nearest control, without replacement."""
+    if caliper == "auto":
+        logit_ps = np.log(ps / (1 - ps))
+        caliper_value = 0.2 * float(np.std(logit_ps))
+    else:
+        caliper_value = float(caliper)
+
+    treated_idx = np.where(Z == 1)[0]
+    control_idx = np.where(Z == 0)[0]
+
+    if len(control_idx) == 0 or len(treated_idx) == 0:
+        return []
+
+    ps_control = ps[control_idx].reshape(-1, 1)
+    ps_treated = ps[treated_idx].reshape(-1, 1)
+
+    nn = NearestNeighbors(n_neighbors=1, metric="euclidean")
+    nn.fit(ps_control)
+    distances, indices = nn.kneighbors(ps_treated)
+    distances = distances.ravel()
+    indices = indices.ravel()
+
+    order = np.argsort(distances)
+    matched: list[tuple[int, int]] = []
+    used_control: set[int] = set()
+
+    for rank in order:
+        if distances[rank] > caliper_value:
+            break
+        c_local_idx = int(indices[rank])
+        if c_local_idx in used_control:
+            continue
+        matched.append((int(treated_idx[rank]), int(control_idx[c_local_idx])))
+        used_control.add(c_local_idx)
+
+    return matched
+
+
 class GroupAttributionEngine:
     """Estimate the Average Treatment effect on the Treated (ATT) across a
     cohort using PSM + DRE + Bootstrap."""
@@ -82,8 +121,7 @@ class GroupAttributionEngine:
 
         ps = self._compute_propensity(X, Z)
 
-        caliper_value = self._resolve_caliper(ps)
-        matched_pairs = self._psm_match(ps, Z, caliper_value)
+        matched_pairs = match_propensity_scores(ps, Z, self.caliper)
 
         if len(matched_pairs) < 10:
             return {
@@ -167,46 +205,6 @@ class GroupAttributionEngine:
         ps = lr.predict_proba(X)[:, 1]
         return np.clip(ps, 0.05, 0.95)
 
-    def _resolve_caliper(self, ps: np.ndarray) -> float:
-        if self.caliper != "auto":
-            return float(self.caliper)
-        logit_ps = np.log(ps / (1 - ps))
-        return 0.2 * float(np.std(logit_ps))
-
-    def _psm_match(
-        self, ps: np.ndarray, Z: np.ndarray, caliper_value: float
-    ) -> list[tuple[int, int]]:
-        """Caliper nearest-neighbour matching without replacement using KD-tree."""
-        treated_idx = np.where(Z == 1)[0]
-        control_idx = np.where(Z == 0)[0]
-
-        if len(control_idx) == 0 or len(treated_idx) == 0:
-            return []
-
-        ps_control = ps[control_idx].reshape(-1, 1)
-        ps_treated = ps[treated_idx].reshape(-1, 1)
-
-        nn = NearestNeighbors(n_neighbors=1, metric="euclidean")
-        nn.fit(ps_control)
-        distances, indices = nn.kneighbors(ps_treated)
-        distances = distances.ravel()
-        indices = indices.ravel()
-
-        order = np.argsort(distances)
-        matched: list[tuple[int, int]] = []
-        used_control: set[int] = set()
-
-        for rank in order:
-            if distances[rank] > caliper_value:
-                break
-            c_local_idx = int(indices[rank])
-            if c_local_idx in used_control:
-                continue
-            matched.append((int(treated_idx[rank]), int(control_idx[c_local_idx])))
-            used_control.add(c_local_idx)
-
-        return matched
-
     def _fit_outcome(self, X: np.ndarray, Y: np.ndarray) -> np.ndarray:
         """Ridge regression predicted values: X @ beta."""
         alpha = 1.0
@@ -231,7 +229,7 @@ class GroupAttributionEngine:
             mean_c = control_vals.mean()
             pooled_std = np.sqrt((treated_vals.var() + control_vals.var()) / 2)
             smd = abs(mean_t - mean_c) / pooled_std if pooled_std > 0 else 0.0
-            balance[feat] = {"smd": round(smd, 4), "balanced": smd < 0.1}
+            balance[feat] = {"smd": float(round(smd, 4)), "balanced": bool(smd < 0.1)}
         return balance
 
     @staticmethod

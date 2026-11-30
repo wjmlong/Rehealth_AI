@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bodyup_cloud.app.auth import (
     create_access_token,
     get_current_user,
+    get_optional_user,
     hash_password,
     verify_password,
 )
@@ -22,11 +23,14 @@ from bodyup_cloud.db.schemas import Token, UserCreate, UserOut
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register", response_model=UserOut, status_code=status.HTTP_201_CREATED,
+    openapi_extra={"security": [{}]},
+)
 async def register(
     user_in: UserCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: User | None = None,
+    current_user: Annotated[User | None, Depends(get_optional_user)],
 ):
     """Register a new user.
 

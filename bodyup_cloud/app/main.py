@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from bodyup_cloud.app.logging_config import setup_logging
 from bodyup_cloud.config.settings import settings
 from bodyup_cloud.db.database import init_db, async_session_maker
-from bodyup_cloud.app.dependencies import init_model_registry, init_llm_provider, init_signer
+from bodyup_cloud.app.dependencies import load_model_registry, load_prescription_generator, load_signer
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +28,14 @@ async def lifespan(app: FastAPI):
 
     _auto_generate_keys()
 
-    init_model_registry()
-    init_llm_provider()
-    init_signer()
+    services = {
+        "model_registry": load_model_registry(),
+        "prescription_generator": load_prescription_generator(),
+        "signer": load_signer(),
+    }
 
     logger.info("Startup complete")
-    yield
+    yield services
 
 
 async def _seed_admin():

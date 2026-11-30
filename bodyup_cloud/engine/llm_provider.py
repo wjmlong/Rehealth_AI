@@ -18,6 +18,8 @@ class LLMProvider(ABC):
 class ClaudeProvider(LLMProvider):
     """Anthropic Claude via the official SDK."""
 
+    _max_tokens = 1024
+
     def __init__(self, api_key: str, model: str = "claude-sonnet-4-20250514"):
         import anthropic
 
@@ -27,7 +29,7 @@ class ClaudeProvider(LLMProvider):
     def generate(self, system_prompt: str, user_prompt: str) -> str:
         response = self.client.messages.create(
             model=self.model,
-            max_tokens=1024,
+            max_tokens=self._max_tokens,
             system=system_prompt,
             messages=[{"role": "user", "content": user_prompt}],
         )
@@ -55,7 +57,7 @@ class OpenAIProvider(LLMProvider):
         return response.choices[0].message.content
 
 
-class OpenRouterProvider(LLMProvider):
+class OpenRouterProvider(OpenAIProvider):
     """OpenRouter proxy (OpenAI-compatible API)."""
 
     def __init__(self, api_key: str, model: str = "anthropic/claude-sonnet-4"):
@@ -67,20 +69,11 @@ class OpenRouterProvider(LLMProvider):
         )
         self.model = model
 
-    def generate(self, system_prompt: str, user_prompt: str) -> str:
-        response = self.client.chat.completions.create(
-            model=self.model,
-            max_tokens=1024,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        )
-        return response.choices[0].message.content
 
-
-class MiMoProvider(LLMProvider):
+class MiMoProvider(ClaudeProvider):
     """Xiaomi MiMo via Anthropic Messages API with custom base_url."""
+
+    _max_tokens = 2048
 
     def __init__(
         self,
@@ -92,15 +85,6 @@ class MiMoProvider(LLMProvider):
 
         self.client = anthropic.Anthropic(api_key=api_key, base_url=base_url)
         self.model = model
-
-    def generate(self, system_prompt: str, user_prompt: str) -> str:
-        response = self.client.messages.create(
-            model=self.model,
-            max_tokens=2048,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_prompt}],
-        )
-        return response.content[0].text
 
 
 def create_provider(
